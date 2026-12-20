@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munch: feed it a link, get an MP4 or MP3</title>
+<meta name="description" content="Paste a link from YouTube, TikTok, Instagram, SoundCloud and more. Munch turns it into an MP4 or MP3. Nothing to install.">
+<meta name="theme-color" content="#c7c1ff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='8' width='56' height='50' rx='22' fill='%23ffe45c' stroke='%23241b5c' stroke-width='5'/%3E%3Ccircle cx='23' cy='30' r='6' fill='%23241b5c'/%3E%3Ccircle cx='41' cy='30' r='6' fill='%23241b5c'/%3E%3Cpath d='M22 42q10 9 20 0' fill='none' stroke='%23241b5c' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --field: #c7c1ff;     /* periwinkle page */
+  --paper: #fffdf7;     /* cards */
+  --ink: #241b5c;       /* blueberry: text + outlines */
+  --muted: #4b4290;
+  --line: #241b5c;
+  --shadow: #241b5c;
+  --pink: #ff5fa2;
+  --lemon: #ffe45c;
+  --mint: #6df0c2;
+  --on-accent: #241b5c;
+  --sans: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --serif: "Fraunces", Georgia, "Times New Roman", serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --field: #1b1545; --paper: #2a2260; --ink: #f3f0ff; --muted: #bdb4f2;
+    --line: #8f84ee; --shadow: #0d0929; color-scheme: dark;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; background: var(--field); color: var(--ink);
+  font-family: var(--sans); font-size: 17px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 4px solid var(--pink); outline-offset: 3px; }
+.wrap { width: min(720px, 100% - 40px); margin-inline: auto; }
+
+/* ---------- header ---------- */
+header { padding: 22px 0 0; }
+.logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 26px; letter-spacing: -0.03em; text-decoration: none; color: inherit; }
+.logo svg { width: 34px; height: 34px; }
+
+/* ---------- hero ---------- */
+.hero { text-align: center; padding-top: clamp(18px, 5vw, 44px); }
+h1 { margin: 0; font-weight: 800; font-size: clamp(2.9rem, 11vw, 5.6rem); line-height: .92; letter-spacing: -0.045em; text-wrap: balance; }
+.sub { font-family: var(--serif); font-style: italic; font-size: clamp(1.05rem, 3.4vw, 1.3rem); line-height: 1.5; color: var(--muted); margin: 16px auto 0; max-width: 30em; }
+
+.mascot { position: relative; z-index: 2; width: min(210px, 54vw); margin: clamp(14px, 3vw, 26px) auto -26px; pointer-events: none; }
+.mascot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mascot .stroke { stroke: var(--on-accent); }
+.eye-lid { transform-box: fill-box; transform-origin: center; animation: blink 6s infinite; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+.pupil { transition: transform .12s ease-out; }
+.mouth, .eyes-happy { display: none; }
+[data-mood="idle"] .m-idle, [data-mood="hungry"] .m-open, [data-mood="chewing"] .m-chew,
+[data-mood="happy"] .m-happy, [data-mood="sad"] .m-sad, [data-mood="sniff"] .m-o { display: inline; }
+[data-mood="happy"] .eyes { display: none; }
+[data-mood="happy"] .eyes-happy { display: inline; }
+.chew { transform-box: fill-box; transform-origin: center; animation: chew .52s ease-in-out infinite; }
+@keyframes chew { 0%, 100% { transform: scale(1.08, .22); } 50% { transform: scale(.94, 1); } }
+.body-wrap { transform-box: fill-box; transform-origin: 50% 100%; }
+[data-mood="chewing"] .body-wrap { animation: squish .52s ease-in-out infinite; }
+@keyframes squish { 0%, 100% { transform: scale(1.02, .975); } 50% { transform: scale(.985, 1.02); } }
+[data-mood="happy"] .body-wrap { animation: hop .5s ease-out 2; }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-16px); } }
+
+/* ---------- paste bar ---------- */
+.bar {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 8px;
+  background: var(--paper); border: 4px solid var(--line); border-radius: 999px;
+  padding: 8px 8px 8px 26px; box-shadow: 0 8px 0 var(--shadow);
+}
+.bar:focus-within { outline: 4px solid var(--pink); outline-offset: 4px; }
+.bar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 600 19px/1.2 var(--sans); padding: 12px 0; text-overflow: ellipsis; }
+.bar input::placeholder { color: var(--muted); opacity: .75; font-weight: 500; }
+.bar.locked { opacity: .6; pointer-events: none; }
+.btn {
+  font: 700 17px/1 var(--sans); color: var(--on-accent); cursor: pointer;
+  border: 3px solid var(--line); border-radius: 16px; padding: 14px 20px;
+  box-shadow: 0 4px 0 var(--shadow); transition: transform .08s, box-shadow .08s; background: var(--paper);
+}
+.btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+.btn-paste { background: var(--lemon); border-radius: 999px; padding: 13px 20px; }
+.btn-go { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; background: var(--pink); flex: none; }
+.btn-go svg { width: 24px; height: 24px; }
+.hint { min-height: 1.6em; margin: 22px 0 0; font-family: var(--serif); font-size: 1rem; }
+.hint.bad { color: var(--ink); font-weight: 600; }
+.hint.bad::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; background: var(--pink); border: 2px solid var(--line); }
+
+.menu { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; }
+.menu li { padding: 6px 14px; border: 3px solid var(--line); border-radius: 12px; font-weight: 700; font-size: 15px; color: var(--on-accent); background: var(--paper); }
+.menu li:nth-child(4n+1) { background: var(--lemon); transform: rotate(-2deg); }
+.menu li:nth-child(4n+2) { background: var(--mint); transform: rotate(1.5deg); }
+.menu li:nth-child(4n+3) { background: var(--pink); transform: rotate(-1deg); }
+.menu li:nth-child(4n) { transform: rotate(2deg); }
+.menu-line { font-family: var(--serif); font-style: italic; color: var(--muted); margin: 30px 0 12px; }
+
+/* ---------- stage ---------- */
+main { padding-bottom: 56px; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 34px; text-align: left; }
+.ticket, .slip {
+  background: var(--paper); border: 4px solid var(--line); box-shadow: 8px 8px 0 var(--shadow);
+}
+.ticket { display: flex; gap: 20px; align-items: center; padding: 18px; border-radius: 26px 26px 26px 8px; }
+.thumb { position: relative; flex: none; width: 44%; aspect-ratio: 16 / 9; border: 3px solid var(--line); border-radius: 14px; background: var(--lemon); overflow: hidden; transform: rotate(-2.5deg); display: grid; place-items: center; color: var(--on-accent); font-size: 40px; font-weight: 800; }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.site-chip { position: absolute; left: 8px; bottom: 8px; background: var(--mint); color: var(--on-accent); border: 2px solid var(--line); border-radius: 999px; padding: 2px 11px; font-size: 13px; font-weight: 700; }
+.ticket h2 { margin: 0; font-size: 1.25rem; line-height: 1.2; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ticket p { margin: 6px 0 0; font-family: var(--serif); color: var(--muted); font-size: .98rem; overflow-wrap: anywhere; }
+.sniff { display: flex; align-items: center; gap: 12px; font-family: var(--serif); font-style: italic; font-size: 1.1rem; padding: 6px 4px; }
+.dots i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; background: var(--pink); border: 2px solid var(--line); animation: dot 1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; background: var(--lemon); }
+.dots i:nth-child(3) { animation-delay: .3s; background: var(--mint); }
+@keyframes dot { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
+
+.slip { border-radius: 8px 30px 30px 30px; padding: 26px; }
+.slip h2 { margin: 0 0 4px; font-size: clamp(1.6rem, 6vw, 2.1rem); letter-spacing: -0.03em; line-height: 1.05; }
+.field { border: 0; padding: 0; margin: 0 0 22px; min-width: 0; }
+.field > legend, .field > label { display: block; padding: 0; margin-bottom: 10px; font-weight: 700; font-size: 1.02rem; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.seg label, .chips label { position: relative; cursor: pointer; min-width: 0; }
+.seg input, .chips input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 10px; border: 3px solid var(--line); border-radius: 18px; background: var(--paper); font-weight: 700; font-size: 1.1rem; box-shadow: 0 4px 0 var(--shadow); transition: transform .08s, box-shadow .08s; color: var(--ink); }
+.seg span svg { width: 26px; height: 26px; flex: none; }
+.seg span small { font-size: .85rem; font-weight: 600; opacity: .75; }
+.seg input:checked + span { background: var(--pink); color: var(--on-accent); transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+.seg input:disabled + span { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.seg input:focus-visible + span, .chips input:focus-visible + span { outline: 4px solid var(--pink); outline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chips span { display: block; padding: 10px 16px; border: 3px solid var(--line); border-radius: 12px; background: var(--paper); font-weight: 700; color: var(--ink); }
+.chips input:checked + span { background: var(--lemon); color: var(--on-accent); box-shadow: 0 3px 0 var(--shadow); transform: translateY(-1px); }
+.namebox { display: flex; align-items: center; border: 3px solid var(--line); border-radius: 16px; background: var(--paper); padding: 0 16px; }
+.namebox:focus-within { outline: 4px solid var(--pink); outline-offset: 3px; }
+.namebox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 600 18px/1.2 var(--sans); padding: 15px 0; }
+.namebox input::placeholder { color: var(--muted); opacity: .7; font-weight: 500; }
+.namebox span { font-weight: 700; color: var(--muted); padding-left: 8px; }
+.btn-start { width: 100%; background: var(--pink); font-size: 20px; padding: 18px 20px; border-radius: 20px; margin-top: 4px; }
+.btn-dl { background: var(--mint); font-size: 20px; padding: 18px 26px; border-radius: 20px; text-decoration: none; display: inline-block; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 22px; }
+
+.status { font-family: var(--serif); font-style: italic; font-size: 1.15rem; margin: 6px 0 20px; min-height: 1.6em; }
+.meter { height: 34px; border: 3px solid var(--line); border-radius: 999px; background: var(--paper); overflow: hidden; padding: 3px; }
+.meter i { display: block; height: 100%; width: 0; min-width: 24px; border-radius: 999px; background: repeating-linear-gradient(-45deg, var(--pink) 0 14px, #ff8cbc 14px 28px); background-size: 40px 40px; transition: width .6s ease-out; animation: stripes 1s linear infinite; }
+@keyframes stripes { to { background-position: 40px 0; } }
+.pr-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-weight: 700; }
+.link { background: none; border: 0; color: var(--ink); font: 600 16px var(--sans); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; padding: 6px 0; }
+.file-row { display: flex; align-items: center; gap: 14px; margin: 16px 0 0; padding: 14px 16px; border: 3px dashed var(--line); border-radius: 16px; }
+.file-row b { overflow-wrap: anywhere; line-height: 1.25; }
+.file-row small { display: block; font-family: var(--serif); color: var(--muted); font-size: .95rem; }
+.file-row svg { width: 34px; height: 34px; flex: none; }
+.fine { font-family: var(--serif); color: var(--muted); font-size: .95rem; margin: 16px 0 0; }
+.note { font-family: var(--serif); font-style: italic; color: var(--muted); margin: -8px 0 18px; }
+
+footer { padding: 0 0 40px; text-align: center; font-family: var(--serif); font-size: .95rem; color: var(--muted); }
+footer p { margin: 0 auto; max-width: 36em; }
+
+@media (max-width: 560px) {
+  .bar { padding-left: 18px; }
+  .bar input { font-size: 16px; }
+  .btn-paste { padding: 12px 14px; font-size: 15px; }
+  .btn-go { width: 46px; height: 46px; }
+  .ticket { flex-direction: column; align-items: stretch; }
+  .thumb { width: 90%; align-self: center; }
+  .slip { padding: 20px; }
+  .seg { gap: 10px; }
+  .seg span { padding: 14px 6px; gap: 7px; font-size: 1rem; }
+  .seg span svg { width: 22px; height: 22px; }
+  .btn-dl, .actions .btn { flex: 1 1 100%; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="/" aria-label="Munch, home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="5" y="9" width="54" height="48" rx="21" fill="#ffe45c" stroke="#241b5c" stroke-width="5"/><circle cx="24" cy="31" r="5.5" fill="#241b5c"/><circle cx="41" cy="31" r="5.5" fill="#241b5c"/><path d="M23 43q9 8 18 0" fill="none" stroke="#241b5c" stroke-width="5" stroke-linecap="round"/></svg>
+      munch
+    </a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Feed me a link.</h1>
+    <p class="sub">Paste anything from the internet. I’ll chew it up and hand you back an MP4 or an MP3.</p>
+
+    <div class="mascot" id="mascot" data-mood="idle" aria-hidden="true">
+      <svg viewBox="0 0 220 190">
+        <g class="body-wrap">
+          <path class="stroke" d="M72 42 60 8 96 31Z" fill="#ff5fa2" stroke-width="5" stroke-linejoin="round"/>
+          <path class="stroke" d="M148 42 160 8 124 31Z" fill="#ff5fa2" stroke-width="5" stroke-linejoin="round"/>
+          <ellipse class="stroke" cx="80" cy="175" rx="21" ry="9" fill="#ff5fa2" stroke-width="5"/>
+          <ellipse class="stroke" cx="140" cy="175" rx="21" ry="9" fill="#ff5fa2" stroke-width="5"/>
+          <path class="stroke" d="M34 128C22 66 62 26 110 26c50 0 90 38 78 100-5 32-36 46-78 46s-70-14-76-44Z" fill="#ffe45c" stroke-width="5" stroke-linejoin="round"/>
+          <ellipse cx="55" cy="120" rx="12" ry="7.5" fill="#ff5fa2" opacity=".8"/>
+          <ellipse cx="165" cy="120" rx="12" ry="7.5" fill="#ff5fa2" opacity=".8"/>
+
+          <g class="eyes">
+            <g class="eye-lid"><circle class="stroke" cx="82" cy="84" r="19" fill="#fff" stroke-width="4"/>
+              <g class="pupil" id="pupilL"><circle cx="82" cy="84" r="9" fill="#241b5c"/><circle cx="85" cy="81" r="3" fill="#fff"/></g></g>
+            <g class="eye-lid"><circle class="stroke" cx="138" cy="84" r="19" fill="#fff" stroke-width="4"/>
+              <g class="pupil" id="pupilR"><circle cx="138" cy="84" r="9" fill="#241b5c"/><circle cx="141" cy="81" r="3" fill="#fff"/></g></g>
+          </g>
+          <g class="eyes-happy">
+            <path class="stroke" d="M64 90Q82 66 100 90" fill="none" stroke-width="5" stroke-linecap="round"/>
+            <path class="stroke" d="M120 90Q138 66 156 90" fill="none" stroke-width="5" stroke-linecap="round"/>
+          </g>
+
+          <g class="mouth m-idle"><path class="stroke" d="M92 124Q110 141 128 124" fill="none" stroke-width="5" stroke-linecap="round"/></g>
+          <g class="mouth m-o"><circle cx="110" cy="130" r="8" fill="#241b5c"/></g>
+          <g class="mouth m-open"><ellipse cx="110" cy="132" rx="21" ry="18" fill="#241b5c"/><ellipse cx="110" cy="143" rx="12" ry="6.5" fill="#ff5fa2"/></g>
+          <g class="mouth m-chew"><g class="chew"><ellipse cx="110" cy="132" rx="21" ry="18" fill="#241b5c"/><ellipse cx="110" cy="143" rx="12" ry="6.5" fill="#ff5fa2"/></g></g>
+          <g class="mouth m-happy"><path class="stroke" d="M84 118Q110 160 136 118Z" fill="#241b5c" stroke-width="4" stroke-linejoin="round"/><ellipse cx="110" cy="139" rx="11" ry="5.5" fill="#ff5fa2"/></g>
+          <g class="mouth m-sad"><path class="stroke" d="M94 140Q110 120 126 140" fill="none" stroke-width="5" stroke-linecap="round"/></g>
+        </g>
+      </svg>
+    </div>
+
+    <form class="bar" id="pasteForm" novalidate>
+      <label class="sr" for="url">Link to convert</label>
+      <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste a link here">
+      <button type="button" class="btn btn-paste" id="pasteBtn">Paste</button>
+      <button type="submit" class="btn btn-go" id="goBtn" aria-label="Check this link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#241b5c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+    <p class="hint" id="urlMsg" role="alert"></p>
+
+    <div id="menuBlock">
+      <p class="menu-line">I happily eat links from</p>
+      <ul class="menu">
+        <li>YouTube</li><li>TikTok</li><li>Instagram</li><li>Facebook</li><li>SoundCloud</li>
+        <li>X</li><li>Vimeo</li><li>Reddit</li><li>Twitch</li><li>and about a thousand more</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="stack" id="stage" hidden>
+    <article class="ticket" id="ticket" aria-live="polite"></article>
+
+    <form class="slip" id="options" hidden novalidate>
+      <fieldset class="field">
+        <legend>Save it as</legend>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="video" checked><span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5Z" fill="currentColor"/></svg>
+            Video <small>MP4</small></span></label>
+          <label><input type="radio" name="mode" value="audio"><span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg>
+            Audio <small>MP3</small></span></label>
+        </div>
+      </fieldset>
+      <p class="note" id="audioOnlyNote" hidden>This link only has audio, so MP3 is the only option.</p>
+      <fieldset class="field">
+        <legend>Quality</legend>
+        <div class="chips" id="quality"></div>
+      </fieldset>
+      <div class="field">
+        <label for="name">File name</label>
+        <div class="namebox"><input id="name" type="text" maxlength="100" autocomplete="off" placeholder="Keep the original title"><span id="ext">.mp4</span></div>
+      </div>
+      <button type="submit" class="btn btn-start" id="startBtn">Start converting</button>
+    </form>
+  </section>
+
+  <section class="slip stack-gap" id="progress" hidden style="margin-top:34px">
+    <h2 id="prTitle">Converting your MP4</h2>
+    <p class="status" id="prLine" aria-live="polite">Waiting for a seat at the table…</p>
+    <div class="meter" role="progressbar" aria-label="Conversion progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="meterFill"></i></div>
+    <div class="pr-foot"><span id="prPct">0%</span><button type="button" class="link" id="cancelBtn">Start over</button></div>
+  </section>
+
+  <section class="slip" id="done" hidden style="margin-top:34px">
+    <h2 id="doneTitle">Your MP4 is ready</h2>
+    <p class="note" id="doneNote" hidden style="margin:6px 0 0"></p>
+    <div class="file-row">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6Z"/><path d="M14 3v5h5"/></svg>
+      <div><b id="fileName"></b><small id="fileSize"></small></div>
+    </div>
+    <div class="actions">
+      <a class="btn btn-dl" id="dlBtn" href="#" download>Download MP4</a>
+      <button type="button" class="btn" id="againBtn">Convert another link</button>
+    </div>
+    <p class="fine" id="ttlLine"></p>
+  </section>
+
+  <section class="slip" id="failed" hidden style="margin-top:34px" role="alert">
+    <h2>That didn’t work</h2>
+    <p id="failMsg" style="font-family:var(--serif);font-size:1.1rem;margin:10px 0 0"></p>
+    <div class="actions">
+      <button type="button" class="btn btn-start" id="retryBtn" style="width:auto">Try again</button>
+      <button type="button" class="btn" id="resetBtn">Start over</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Only convert things you own, that are freely licensed, or that you have permission to save. Services that lock their files with DRM, like Spotify and Netflix, are off the menu.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = {
+    mascot: $("#mascot"), form: $("#pasteForm"), url: $("#url"), pasteBtn: $("#pasteBtn"), msg: $("#urlMsg"),
+    menu: $("#menuBlock"), stage: $("#stage"), ticket: $("#ticket"), options: $("#options"),
+    quality: $("#quality"), name: $("#name"), ext: $("#ext"), startBtn: $("#startBtn"),
+    audioNote: $("#audioOnlyNote"), progress: $("#progress"), prTitle: $("#prTitle"), prLine: $("#prLine"),
+    meter: $(".meter"), fill: $("#meterFill"), prPct: $("#prPct"), done: $("#done"), doneTitle: $("#doneTitle"),
+    doneNote: $("#doneNote"), fileName: $("#fileName"), fileSize: $("#fileSize"), dlBtn: $("#dlBtn"),
+    ttl: $("#ttlLine"), failed: $("#failed"), failMsg: $("#failMsg"),
+  };
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const QUALITIES = {
+    video: [["best", "Best"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]],
+    audio: [["320", "320 kbps"], ["192", "192 kbps"], ["128", "128 kbps"]],
+  };
+  const DEFAULTS = { video: "best", audio: "192" };
+  const LINES = {
+    queued: ["Waiting for a seat at the table…"],
+    downloading: ["Nibbling on bytes…", "Chewing the pixels…", "Sniffing out the good parts…", "Crunch crunch crunch…", "Don’t mind the crumbs…"],
+    converting: ["Wrapping it up nicely…", "Digesting the last bits…", "Polishing the file…"],
+  };
+
+  const state = { url: "", preview: null, mode: "video", quality: "best", jobId: null, view: "idle", token: 0, poll: null, lineTimer: null, audioOnly: false, errorBack: "idle" };
+
+  /* ---------- mascot ---------- */
+  let looking = true;
+  function mood(m) {
+    el.mascot.dataset.mood = m;
+    looking = m !== "sniff";
+    if (m === "sniff") setPupils(0, 7);
+    if (m === "chewing") setPupils(0, 2);
+  }
+  function setPupils(dx, dy) {
+    $("#pupilL").style.transform = `translate(${dx}px, ${dy}px)`;
+    $("#pupilR").style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+  addEventListener("pointermove", e => {
+    if (!looking || state.view === "progress") return;
+    const r = el.mascot.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) / (innerWidth / 2);
+    const dy = (e.clientY - (r.top + r.height / 2)) / (innerHeight / 2);
+    setPupils(Math.max(-1, Math.min(1, dx)) * 6, Math.max(-1, Math.min(1, dy)) * 5);
+  }, { passive: true });
+
+  /* ---------- views ---------- */
+  function setView(v) {
+    state.view = v;
+    el.stage.hidden = !(v === "loading" || v === "options");
+    el.options.hidden = v !== "options";
+    el.ticket.hidden = !(v === "loading" || v === "options");
+    el.progress.hidden = v !== "progress";
+    el.done.hidden = v !== "done";
+    el.failed.hidden = v !== "failed";
+    el.menu.hidden = v !== "idle";
+    el.form.classList.toggle("locked", v === "progress");
+    el.url.disabled = v === "progress";
+  }
+  function setMsg(text, bad = false) {
+    el.msg.textContent = text;
+    el.msg.classList.toggle("bad", bad && !!text);
+  }
+  function syncPasteBtn() { el.pasteBtn.textContent = el.url.value.trim() ? "Clear" : "Paste"; }
+
+  /* ---------- helpers ---------- */
+  async function api(path, opts) {
+    const r = await fetch(path, opts);
+    let data = {};
+    try { data = await r.json(); } catch (_) { /* non-JSON */ }
+    return { ok: r.ok, status: r.status, data };
+  }
+  const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  function normalize(raw) {
+    const s = raw.trim();
+    if (!s || /\s/.test(s)) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    return /^[\w-]+(\.[\w-]+)+([\/?#].*)?$/.test(s) ? "https://" + s : "";
+  }
+  function fmtDur(sec) {
+    if (!sec) return "";
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+  }
+  function fmtSize(b) {
+    if (!b) return "";
+    return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB";
+  }
+  const extFor = m => (m === "audio" ? "MP3" : "MP4");
+  function h(tag, props = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) { if (k === "class") n.className = v; else n.setAttribute(k, v); }
+    for (const k of kids) n.append(k);
+    return n;
+  }
+
+  /* ---------- step 1: check the link ---------- */
+  async function checkLink(raw) {
+    const url = normalize(raw);
+    if (!url) {
+      setView("idle"); mood("sad");
+      setMsg("That doesn’t look like a link. Paste a full web address, like https://…", true);
+      return;
+    }
+    setMsg("");
+    state.url = url;
+    const token = ++state.token;
+    renderSniffing();
+    setView("loading"); mood("sniff");
+    const { ok, data } = await post("/api/info", { url }).catch(() => ({ ok: false, data: { error: "Can’t reach the server. Check your connection and try again." } }));
+    if (token !== state.token) return;
+    if (!ok) {
+      setView("idle"); mood("sad");
+      setMsg(data.error || "Couldn’t check that link. Try again.", true);
+      return;
+    }
+    state.preview = data.preview;
+    renderTicket(data.preview, data.note);
+    state.audioOnly = !!(data.preview && data.preview.has_video === false);
+    state.mode = state.audioOnly ? "audio" : "video";
+    state.quality = DEFAULTS[state.mode];
+    el.name.value = "";
+    el.name.placeholder = data.preview ? data.preview.title : "Keep the original title";
+    renderOptions();
+    setView("options"); mood("hungry");
+  }
+
+  function renderSniffing() {
+    el.ticket.replaceChildren(h("div", { class: "sniff" }, h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Taking a sniff of that link…"));
+  }
+  function renderTicket(p, note) {
+    const thumb = h("div", { class: "thumb" });
+    const meta = h("div");
+    if (p) {
+      if (p.thumbnail) {
+        const img = h("img", { alt: "", referrerpolicy: "no-referrer", loading: "lazy" });
+        img.onerror = () => img.remove();
+        img.src = p.thumbnail;
+        thumb.append(img);
+      }
+      thumb.append(h("span", { class: "site-chip" }, p.site || "Link"));
+      const by = [p.uploader, fmtDur(p.duration)].filter(Boolean).join(", ");
+      meta.append(h("h2", {}, p.title), by ? h("p", {}, by) : "");
+    } else {
+      thumb.append("?");
+      let host = state.url;
+      try { host = new URL(state.url).hostname.replace(/^www\./, ""); } catch (_) {}
+      meta.append(h("h2", {}, host), h("p", {}, note || "I can’t preview this one, but I’ll still try."));
+    }
+    el.ticket.replaceChildren(thumb, meta);
+  }
+
+  /* ---------- step 2: options ---------- */
+  function renderOptions() {
+    document.querySelectorAll('input[name="mode"]').forEach(r => {
+      r.checked = r.value === state.mode;
+      if (r.value === "video") r.disabled = state.audioOnly;
+    });
+    el.audioNote.hidden = !state.audioOnly;
+    renderQuality();
+    el.ext.textContent = "." + extFor(state.mode).toLowerCase();
+  }
+  function renderQuality() {
+    el.quality.replaceChildren(...QUALITIES[state.mode].map(([val, label]) => {
+      const input = h("input", { type: "radio", name: "quality", value: val });
+      input.checked = val === state.quality;
+      return h("label", {}, input, h("span", {}, label));
+    }));
+  }
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => {
+    state.mode = r.value; state.quality = DEFAULTS[state.mode]; renderOptions();
+  }));
+  el.quality.addEventListener("change", e => { if (e.target.name === "quality") state.quality = e.target.value; });
+
+  /* ---------- step 3: convert ---------- */
+  async function start() {
+    const name = el.name.value.trim();
+    setView("progress"); mood("chewing");
+    el.prTitle.textContent = `Converting your ${extFor(state.mode)}`;
+    setProgress(0, "queued");
+    const { ok, data } = await post("/api/jobs", { url: state.url, format: state.mode, quality: state.quality, name })
+      .catch(() => ({ ok: false, data: { error: "Can’t reach the server. Check your connection and try again." } }));
+    if (!ok) return fail(data.error || "Couldn’t start the conversion.", "options");
+    state.jobId = data.id;
+    clearInterval(state.poll);
+    let misses = 0;
+    state.poll = setInterval(async () => {
+      const res = await api(`/api/jobs/${state.jobId}`).catch(() => null);
+      if (!res) { if (++misses > 8) fail("Lost the connection to the server. Try again.", "options"); return; }
+      misses = 0;
+      if (!res.ok) return fail(res.data.error || "That conversion expired.", "options");
+      const j = res.data;
+      if (j.status === "error") return fail(j.error || "The conversion failed.", "options");
+      if (j.status === "done") return finish(j);
+      if (j.format && j.format !== state.mode) { state.mode = j.format; el.prTitle.textContent = `Converting your ${extFor(j.format)}`; }
+      setProgress(j.progress || 0, j.status);
+    }, 800);
+  }
+
+  function setProgress(pct, phase) {
+    const p = Math.max(0, Math.min(100, pct));
+    el.fill.style.width = p + "%";
+    el.prPct.textContent = Math.round(p) + "%";
+    el.meter.setAttribute("aria-valuenow", Math.round(p));
+    if (el.prLine.dataset.phase !== phase) {
+      el.prLine.dataset.phase = phase;
+      clearInterval(state.lineTimer);
+      const lines = LINES[phase] || LINES.downloading;
+      let i = 0;
+      el.prLine.textContent = lines[0];
+      if (lines.length > 1) state.lineTimer = setInterval(() => { i = (i + 1) % lines.length; el.prLine.textContent = lines[i]; }, 2600);
+    }
+  }
+  function stopWork() { clearInterval(state.poll); clearInterval(state.lineTimer); el.prLine.dataset.phase = ""; }
+
+  function finish(j) {
+    stopWork();
+    const ext = j.filename && j.filename.toLowerCase().endsWith(".mp3") ? "MP3" : "MP4";
+    el.doneTitle.textContent = `Your ${ext} is ready`;
+    el.fileName.textContent = j.filename || "download";
+    el.fileSize.textContent = fmtSize(j.size);
+    el.dlBtn.textContent = `Download ${ext}`;
+    el.dlBtn.href = `/api/jobs/${j.id}/file`;
+    el.dlBtn.setAttribute("download", j.filename || "");
+    el.doneNote.hidden = !j.note; el.doneNote.textContent = j.note || "";
+    el.ttl.textContent = `I’ll delete this file in ${j.ttl_min || 30} minutes, so grab it now.`;
+    setView("done"); mood("happy");
+    confetti();
+  }
+  function fail(message, back) {
+    stopWork();
+    state.errorBack = back;
+    el.failMsg.textContent = message;
+    setView("failed"); mood("sad");
+  }
+
+  function confetti() {
+    if (reduceMotion) return;
+    const r = el.mascot.getBoundingClientRect();
+    const colors = ["#ff5fa2", "#ffe45c", "#6df0c2", "#7b6dff"];
+    for (let i = 0; i < 34; i++) {
+      const c = document.createElement("i");
+      const size = 8 + Math.random() * 8;
+      Object.assign(c.style, { position: "fixed", zIndex: 50, pointerEvents: "none", left: r.left + r.width / 2 + "px", top: r.top + r.height * .4 + "px", width: size + "px", height: size * (Math.random() > .5 ? 1 : .45) + "px", background: colors[i % colors.length], border: "2px solid #241b5c", borderRadius: Math.random() > .5 ? "50%" : "3px" });
+      document.body.append(c);
+      const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 190;
+      c.animate([
+        { transform: "translate(0,0) rotate(0)", opacity: 1 },
+        { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d - 60}px) rotate(${Math.random() * 540}deg)`, opacity: 1, offset: .55 },
+        { transform: `translate(${Math.cos(a) * d * 1.1}px, ${Math.sin(a) * d + 220}px) rotate(${Math.random() * 900}deg)`, opacity: 0 },
+      ], { duration: 1500 + Math.random() * 700, easing: "cubic-bezier(.2,.7,.3,1)" }).onfinish = () => c.remove();
+    }
+  }
+
+  function resetAll() {
+    stopWork(); state.token++;
+    el.url.value = ""; syncPasteBtn(); setMsg("");
+    state.preview = null; state.jobId = null;
+    setView("idle"); mood("idle");
+    el.url.focus();
+  }
+
+  /* ---------- wiring ---------- */
+  el.form.addEventListener("submit", e => { e.preventDefault(); checkLink(el.url.value); });
+  el.options.addEventListener("submit", e => { e.preventDefault(); start(); });
+  el.url.addEventListener("paste", () => setTimeout(() => { syncPasteBtn(); checkLink(el.url.value); }, 0));
+  el.url.addEventListener("input", () => {
+    syncPasteBtn();
+    if (state.view !== "idle") { state.token++; setView("idle"); mood("hungry"); }
+    setMsg("");
+  });
+  el.url.addEventListener("focus", () => { if (state.view === "idle") mood("hungry"); });
+  el.url.addEventListener("blur", () => { if (state.view === "idle") mood("idle"); });
+  el.pasteBtn.addEventListener("click", async () => {
+    if (el.url.value.trim()) { resetAll(); return; }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) { el.url.value = text.trim(); syncPasteBtn(); checkLink(text); return; }
+      setMsg("Your clipboard is empty. Copy a link first.", true);
+    } catch (_) {
+      el.url.focus();
+      setMsg("Your browser blocked the paste button. Press Ctrl+V (or long-press) in the box instead.", true);
+    }
+  });
+  $("#cancelBtn").addEventListener("click", resetAll);
+  $("#resetBtn").addEventListener("click", resetAll);
+  $("#againBtn").addEventListener("click", resetAll);
+  $("#retryBtn").addEventListener("click", () => {
+    if (state.errorBack === "options" && state.url) { setView("options"); mood("hungry"); } else resetAll();
+  });
+
+  setView("idle"); mood("idle");
+})();
+</script>
+</body>
+</html>
